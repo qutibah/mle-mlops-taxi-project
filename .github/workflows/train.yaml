@@ -1,0 +1,78 @@
+name: Train taxi model
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/train.yaml"
+      - ".python-version"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "dvc.yaml"
+      - "dvc.lock"
+      - "src/**"
+  pull_request:
+    paths:
+      - ".github/workflows/train.yaml"
+      - ".python-version"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "dvc.yaml"
+      - "dvc.lock"
+      - "src/**"
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: train-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.2.0
+        with:
+          version: "0.13.5"
+
+      - name: Install project dependencies
+        run: uv sync --locked
+
+      - name: Reproduce the DVC pipeline (download data, train, log to MLflow)
+        env:
+          MLFLOW_TRACKING_URI: sqlite:///mlflow.db
+        run: uv run dvc repro
+
+      - name: Check training data matches the version in dvc.lock
+        run: |
+          expected=$(git show HEAD:dvc.lock | uv run python -c "import sys, yaml; print(yaml.safe_load(sys.stdin)['stages']['prepare_data']['outs'][0]['md5'])")
+          actual=$(md5sum data/green_tripdata_2024-01.parquet | cut -d' ' -f1)
+          echo "expected: $expected"
+          echo "actual:   $actual"
+          test "$expected" = "$actual"
+
+      - name: Show metrics
+        run: |
+          uv run dvc metrics show
+          {
+            echo "## Training metrics"
+            uv run dvc metrics show --md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload model, metrics and MLflow store
+        uses: actions/upload-artifact@v4
+        with:
+          name: taxi-model-${{ github.run_number }}
+          path: |
+            models/model.joblib
+            reports/train_metrics.json
+            mlflow.db
+            mlruns/
+          retention-days: 14
