@@ -296,6 +296,67 @@ uv run python -m src.check_api
 
 ![Prediction API Swagger UI](assets/api-docs.png)
 
+### Step 5 – Monitoring
+
+The API now reports live metrics to Prometheus and Grafana, and Evidently checks the incoming requests for data drift.
+
+| File | Purpose |
+|---|---|
+| [`src/api.py`](src/api.py) (updated) | New `GET /metrics` endpoint for Prometheus: request count by status, response time, the trip distances sent in and the predicted durations. Every prediction is also saved to `monitoring/requests.csv` for Evidently. |
+| [`src/send_requests.py`](src/send_requests.py) | Sends 500 real January 2024 green taxi trips to the API. `--distance-factor 3` multiplies every distance by 3 to simulate drift. |
+| [`src/monitor.py`](src/monitor.py) | Builds an Evidently drift report that compares 5,000 training trips (reference) with the logged requests (current), inputs and predictions. |
+| [`Dockerfile`](Dockerfile), [`docker-compose.yaml`](docker-compose.yaml) | Run the API, Prometheus and Grafana together. |
+| [`monitoring/`](monitoring/) | Prometheus config (collects `/metrics` every 5 s) and a Grafana data source and dashboard that load automatically. |
+| [`src/check_api.py`](src/check_api.py) (updated) | Also checks `/metrics` and the request log. CI runs it after training. |
+
+Start the stack (needs `models/model.joblib` and `reports/` from training):
+
+```bash
+docker compose up -d --build
+```
+
+| Service | URL |
+|---|---|
+| Prediction API | <http://localhost:8000/docs> |
+| Prometheus | <http://localhost:9090/targets> |
+| Grafana (login `admin` / `admin`) | <http://localhost:3000>, dashboard **Green Taxi Prediction API** |
+
+Send a normal batch and a changed batch, and make a drift report after each one:
+
+```bash
+uv run python -m src.send_requests
+uv run python -m src.monitor --last 500 --name baseline
+uv run python -m src.send_requests --distance-factor 3
+uv run python -m src.monitor --last 500 --name shifted
+```
+
+The reports are written to `monitoring/reports/` (ignored by git, like `monitoring/requests.csv`).
+
+**Drift results** (500 requests per batch, reference = 5,000 training trips):
+
+| Batch | Drifted columns | `trip_distance` | `prediction` | `PULocationID` | `DOLocationID` |
+|---|---|---|---|---|---|
+| Real data | **0 of 4** | 0.038 | 0.039 | 0.187 | 0.240 |
+| Distance ×3 | **2 of 4** | **2.078** | **1.908** | 0.187 | 0.240 |
+
+The numeric columns use the Wasserstein distance with Evidently's default threshold of 0.1. The pickup and drop-off zones use the Jensen-Shannon distance with a threshold raised to 0.4. They have about 250 possible values, so with only a few hundred requests random sampling alone gives distances of 0.2–0.3 even on unchanged data. With the ×3 batch the mean predicted duration went from 13.5 to 26.8 minutes.
+
+**Prometheus** – the API target is up:
+
+![Prometheus targets](assets/prometheus-targets.png)
+
+**Grafana** – the jump in trip distance and predicted duration during the ×3 batch:
+
+![Grafana dashboard](assets/grafana-dashboard.png)
+
+**Evidently** – real data, no drift:
+
+![Evidently report, real data](assets/evidently-baseline.png)
+
+**Evidently** – distance ×3, drift detected:
+
+![Evidently report, distance x3](assets/evidently-shifted.png)
+
 ## References & Further Reading
 
 - [DVC Pipelines](https://dvc.org/doc/user-guide/pipelines): Version training inputs and reproduce dependent stages.
