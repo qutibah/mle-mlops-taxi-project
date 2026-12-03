@@ -228,6 +228,28 @@ uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000
 
 ![MLflow model registry](assets/mlflow-registry.png)
 
+### Step 3 – Automated training with GitHub Actions
+
+[`.github/workflows/train.yaml`](.github/workflows/train.yaml) retrains the model in CI. It runs on pull requests and pushes to `main` that change training code, data versions or dependencies, and on demand via **Actions → Train taxi model → Run workflow**.
+
+| Step | What happens |
+|---|---|
+| Install | uv 0.13.5, Python 3.13 from `.python-version`, `uv sync --locked` |
+| Train | `uv run dvc repro` downloads the data, trains the model and logs the run to MLflow |
+| Data check | Fails if the downloaded data's MD5 differs from the version recorded in `dvc.lock` |
+| Report | RMSE is written to the run summary with `dvc metrics show --md` |
+| Artifacts | `model.joblib`, `train_metrics.json`, `mlflow.db` and `mlruns/` are uploaded for 14 days |
+
+The CI run reproduced the local result exactly (RMSE 5.06885), confirming that the locked dependencies and versioned data give the same model on a clean machine.
+
+**Successful workflow run** with the training metrics summary:
+
+![GitHub Actions run](assets/ci-run.png)
+
+**Uploaded artifact** containing the model and MLflow store:
+
+![GitHub Actions artifact](assets/ci-artifacts.png)
+
 ## References & Further Reading
 
 - [DVC Pipelines](https://dvc.org/doc/user-guide/pipelines): Version training inputs and reproduce dependent stages.
