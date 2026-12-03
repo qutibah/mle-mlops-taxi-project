@@ -250,6 +250,52 @@ The CI run reproduced the local result exactly (RMSE 5.06885), confirming that t
 
 ![GitHub Actions artifact](assets/ci-artifacts.png)
 
+### Step 4 – Prediction API
+
+[`src/api.py`](src/api.py) serves the trained model with FastAPI. The model is loaded once at startup from `models/model.joblib` (override with the `MODEL_PATH` environment variable).
+
+| Endpoint | Description |
+|---|---|
+| `GET /health` | Liveness check, reports whether the model is loaded |
+| `GET /model-info` | Features, target and training RMSE of the served model |
+| `POST /predict` | Predicts the duration in minutes of one completed trip |
+
+Request schema (validated by Pydantic, invalid input returns `422`):
+
+| Field | Type | Allowed range |
+|---|---|---|
+| `PULocationID` | int | 1–265 (TLC pickup zone) |
+| `DOLocationID` | int | 1–265 (TLC drop-off zone) |
+| `trip_distance` | float | 0.1–100 miles (taximeter distance, same filter as training) |
+
+Start the API and open the Swagger UI at <http://127.0.0.1:8000/docs>:
+
+```bash
+uv run uvicorn src.api:app --port 8000
+```
+
+Example request:
+
+```bash
+curl -X POST http://127.0.0.1:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"PULocationID": 74, "DOLocationID": 75, "trip_distance": 1.6}'
+```
+
+```json
+{"predicted_duration_minutes": 10.06}
+```
+
+[`src/check_api.py`](src/check_api.py) is a smoke test for `/health`, a valid prediction and an invalid request. It runs in the GitHub Actions workflow after training:
+
+```bash
+uv run python -m src.check_api
+```
+
+**Swagger UI** – example request and response:
+
+![Prediction API Swagger UI](assets/api-docs.png)
+
 ## References & Further Reading
 
 - [DVC Pipelines](https://dvc.org/doc/user-guide/pipelines): Version training inputs and reproduce dependent stages.

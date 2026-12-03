@@ -66,6 +66,9 @@ jobs:
             uv run dvc metrics show --md
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Smoke test the prediction API
+        run: uv run python -m src.check_api
+
       - name: Upload model, metrics and MLflow store
         uses: actions/upload-artifact@v6
         with:
