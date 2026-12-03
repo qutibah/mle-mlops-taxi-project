@@ -164,6 +164,70 @@ Then open [01-train-ml-model.ipynb](01-train-ml-model.ipynb) and select the Pyth
 
 Run the notebook from the project root. Python commands use `uv run`, so the environment is selected automatically; no manual activation is needed.
 
+## Project Progress
+
+### Step 1 – Training code outside the notebook
+
+The notebook logic now lives in reusable modules:
+
+| File | Purpose |
+|---|---|
+| [`src/preprocess.py`](src/preprocess.py) | Downloads the green taxi parquet file, computes `duration`, removes outliers, and selects the features `PULocationID`, `DOLocationID`, `trip_distance`. |
+| [`src/train.py`](src/train.py) | Splits the data, trains a `DictVectorizer` + `LinearRegression` pipeline, evaluates RMSE, saves `models/model.joblib`, and logs the run to MLflow. |
+
+Train directly with:
+
+```bash
+uv run python -m src.train --year 2024 --month 1 --color green
+```
+
+> [!NOTE]
+> `trip_distance` is the taximeter distance measured during the trip, so this model replays completed trips; it is not a pickup-time prediction.
+
+### Step 2 – Data and experiment tracking
+
+**DVC** versions the training data and pipeline. [`dvc.yaml`](dvc.yaml) defines two stages:
+
+| Stage | Command | Output |
+|---|---|---|
+| `prepare_data` | `python -m src.preprocess` | `data/green_tripdata_2024-01.parquet` |
+| `train_model` | `python -m src.train` | `models/model.joblib`, `reports/train_metrics.json` |
+
+[`dvc.lock`](dvc.lock) records the hashes of every dependency and output, so the pipeline is only re-run when code, data or locked dependencies change:
+
+```bash
+uv run dvc repro      # run (or skip) stages
+uv run dvc metrics show
+```
+
+**MLflow** tracks every training run in the `green-taxi-monitoring` experiment (local store `sqlite:///mlflow.db`). Each run logs its parameters, the `rmse` metric, tags and the model, and registers it as `green-taxi-ride-duration` with the `production` alias pointing to the latest version.
+
+| Metric | Value |
+|---|---|
+| RMSE (test split, minutes) | 5.07 |
+
+Open the UI with:
+
+```bash
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000
+```
+
+**Training runs** in the experiment:
+
+![MLflow runs](assets/mlflow-runs.png)
+
+**Run details** – parameters, metric and logged model:
+
+![MLflow run detail](assets/mlflow-run-detail.png)
+
+**Logged model**:
+
+![MLflow logged model](assets/mlflow-model.png)
+
+**Model registry** – four versions, `production` alias on the latest:
+
+![MLflow model registry](assets/mlflow-registry.png)
+
 ## References & Further Reading
 
 - [DVC Pipelines](https://dvc.org/doc/user-guide/pipelines): Version training inputs and reproduce dependent stages.
