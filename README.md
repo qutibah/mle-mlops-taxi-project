@@ -357,6 +357,27 @@ The numeric columns use the Wasserstein distance with Evidently's default thresh
 
 ![Evidently report, distance x3](assets/evidently-shifted.png)
 
+A PDF summary of this step is in [`docs/step5-monitoring.pdf`](docs/step5-monitoring.pdf).
+
+### Bonus – Retraining on data drift
+
+`src/monitor.py` can start retraining when the drift report finds enough drift. The training workflow already has a manual trigger (`workflow_dispatch`), so the script starts it with the GitHub CLI:
+
+```bash
+uv run python -m src.monitor --last 500 --name shifted --retrain-on-drift
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--retrain-on-drift` | off | Start the workflow when drift is detected. Without it, the script only reports whether retraining is needed. |
+| `--drift-share` | `0.5` | Drift counts as detected when at least this share of the 4 columns drifted. |
+| `--ref` | `main` | Branch the workflow runs on. |
+
+With the results above, the real-data batch (0 of 4 columns) does not start retraining. The ×3 batch (2 of 4, share 50%) does. The workflow run shows the reason in its summary, for example *Evidently report 'shifted': 50% of columns drifted*. This needs `gh` installed and logged in (`gh auth login`).
+
+> [!NOTE]
+> The pipeline always trains on January 2024 data, so a run started this way rebuilds the same model. In a real setup the retraining run would use newer data, such as the requests logged in `monitoring/requests.csv` or the latest month of trips.
+
 ## References & Further Reading
 
 - [DVC Pipelines](https://dvc.org/doc/user-guide/pipelines): Version training inputs and reproduce dependent stages.
