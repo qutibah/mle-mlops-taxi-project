@@ -111,7 +111,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(taxi_api_requests_total{path=\"/predict\",status!=\"200\"}[1m])) / sum(rate(taxi_api_requests_total{path=\"/predict\"}[1m]))",
+          "expr": "(sum(rate(taxi_api_requests_total{path=\"/predict\",status!=\"200\"}[1m])) or vector(0)) / sum(rate(taxi_api_requests_total{path=\"/predict\"}[1m]))",
           "legendFormat": "",
           "refId": "A"
         }

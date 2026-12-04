@@ -20,7 +20,12 @@ on:
       - "dvc.yaml"
       - "dvc.lock"
       - "src/**"
-  workflow_dispatch: # "Run workflow" button in the Actions tab
+  workflow_dispatch: # "Run workflow" button in the Actions tab, or src/monitor.py on drift
+    inputs:
+      reason:
+        description: Why the model is retrained
+        required: false
+        default: manual run
 
 permissions:
   contents: read
@@ -34,6 +39,14 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Record why training started
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REASON: ${{ inputs.reason }}
+        run: |
+          echo "Retraining reason: $REASON"
+          echo "**Retraining reason:** $REASON" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Check out repository
         uses: actions/checkout@v5
 
