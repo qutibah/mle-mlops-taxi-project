@@ -375,6 +375,10 @@ uv run python -m src.monitor --last 500 --name shifted --retrain-on-drift
 
 With the results above, the real-data batch (0 of 4 columns) does not start retraining. The ×3 batch (2 of 4, share 50%) does. The workflow run shows the reason in its summary, for example *Evidently report 'shifted': 50% of columns drifted*. This needs `gh` installed and logged in (`gh auth login`).
 
+**Retraining run started by drift** – the ×3 batch started the workflow on `main` (`workflow_dispatch`). The summary shows the reason and the new training RMSE (5.06885):
+
+![Retraining run started by data drift](assets/retrain-on-drift.png)
+
 > [!NOTE]
 > The pipeline always trains on January 2024 data, so a run started this way rebuilds the same model. In a real setup the retraining run would use newer data, such as the requests logged in `monitoring/requests.csv` or the latest month of trips.
 
